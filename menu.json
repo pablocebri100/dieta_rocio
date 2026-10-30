@@ -24,7 +24,7 @@
             },
             {
                 "ingrediente": "tomates cherry",
-                "cantidad": "50 gr"
+                "cantidad": "60 gr"
             }
         ],
         "kcal_totales": 653.0,
@@ -229,7 +229,7 @@
             },
             {
                 "ingrediente": "tomates cherry",
-                "cantidad": "50 gr"
+                "cantidad": "60 gr"
             }
         ],
         "dias": [
@@ -257,7 +257,7 @@
             },
             {
                 "ingrediente": "tomates cherry salteados",
-                "cantidad": "50 gr"
+                "cantidad": "60 gr"
             },
             {
                 "ingrediente": "queso rallado",
@@ -293,7 +293,7 @@
             },
             {
                 "ingrediente": "tomates cherry",
-                "cantidad": "50 gr"
+                "cantidad": "60 gr"
             },
             {
                 "ingrediente": "Queso rallado",
@@ -329,20 +329,20 @@
             },
             {
                 "ingrediente": "Patata",
-                "cantidad": "300 gr"
+                "cantidad": "250 gr"
             },
             {
                 "ingrediente": "Champiñones",
-                "cantidad": "100 gr"
+                "cantidad": "200 gr"
             }
         ],
         "dias": [
             "SABADO"
         ],
-        "kcal_totales": 486.0,
-        "grasa_total": 17.66,
-        "carbohidratos_totales": 46.58,
-        "proteina_total": 34.63
+        "kcal_totales": 507.0,
+        "grasa_total": 17.76,
+        "carbohidratos_totales": 47.58,
+        "proteina_total": 37.63
     },
     {
         "id": 12,
@@ -421,7 +421,7 @@
             },
             {
                 "ingrediente": "Tomate cherry",
-                "cantidad": "50 gr"
+                "cantidad": "60 gr"
             },
             {
                 "ingrediente": "Queso Mozzarella Light",
@@ -554,7 +554,7 @@
         "ingredientes": [
             {
                 "ingrediente": "Macarrones",
-                "cantidad": "100 gr"
+                "cantidad": "90 gr"
             },
             {
                 "ingrediente": "calabacin",
@@ -562,7 +562,7 @@
             },
             {
                 "ingrediente": "Leche desnatada",
-                "cantidad": "100 gr"
+                "cantidad": "50 gr"
             },
             {
                 "ingrediente": "Queso rallado",
@@ -570,16 +570,20 @@
             },
             {
                 "ingrediente": "Queso Cottage",
-                "cantidad": "200 gr"
+                "cantidad": "100 gr"
+            },
+            {
+                "ingrediente": "Huevo",
+                "cantidad": "1 ud"
             }
         ],
         "dias": [
             "JUEVES"
         ],
-        "kcal_totales": 700.0,
+        "kcal_totales": 667.0,
         "grasa_total": 20.87,
-        "carbohidratos_totales": 77.6,
-        "proteina_total": 53.00
+        "carbohidratos_totales": 75.6,
+        "proteina_total": 44.00
     },
     {
         "id": 22,
@@ -609,5 +613,30 @@
         "grasa_total": 12.0,
         "carbohidratos_totales": 92.0,
         "proteina_total": 49.0
+    },
+    {
+        "id": 23,
+        "nombre": "Tortitas",
+        "tipo": "DESAYUNO",
+        "imagen": null,
+        "enlace_tiktok": null,
+        "ingredientes": [
+            {
+                "ingrediente": "Harina de avena",
+                "cantidad": "30 gr"
+            },
+            {
+                "ingrediente": "leche",
+                "cantidad": "40 gr"
+            },
+            {
+                "ingrediente": "Huevo",
+                "cantidad": "1"
+            }
+        ],
+        "kcal_totales": 186.0,
+        "grasa_total": 6.0,
+        "carbohidratos_totales": 19.0,
+        "proteina_total": 10.0
     }
 ]
