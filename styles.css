@@ -1,7 +1,3 @@
-
-*::first-letter {
-    text-transform: uppercase;
-}
 * {
     margin: 0;
     padding: 0;
@@ -15,9 +11,16 @@ body {
     line-height: 1.6;
 }
 
+.oculto {
+    display: none !important;
+}
+
+/* =========================================
+   CABECERA Y MENÚ HAMBURGUESA
+   ========================================= */
 header {
     background-color: #ffffff;
-    padding: 1.5rem;
+    padding: 1.2rem 1.5rem;
     text-align: center;
     box-shadow: 0 2px 10px rgba(0,0,0,0.08);
     position: sticky;
@@ -25,47 +28,106 @@ header {
     z-index: 100;
 }
 
+.header-top-bar {
+    max-width: 800px;
+    margin: 0 auto;
+}
+
 h1 {
     color: #2c3e50;
     margin-bottom: 0.8rem;
-    font-size: 1.8rem;
+    font-size: 1.7rem;
 }
 
-.contenedor-filtro {
+.header-top-acciones,
+.btn-hamburguesa,
+.btn-volver-movil {
+    display: none;
+}
+
+.header-controles {
     display: flex;
     justify-content: center;
-    width: 100%;
+    align-items: center;
+    gap: 0.8rem;
+    max-width: 800px;
+    margin: 0 auto;
 }
 
 .select-dias {
-    width: 100%;
-    max-width: 350px;
-    padding: 0.7rem 1.2rem;
-    border-radius: 12px;
+    flex: 1;
+    max-width: 320px;
+    padding: 0.65rem 2.2rem 0.65rem 1rem;
+    border-radius: 10px;
     border: 2px solid #e9ecef;
     background-color: #f8f9fa;
-    font-size: 1rem;
+    font-size: 0.95rem;
     font-family: inherit;
     color: #2c3e50;
     font-weight: 600;
     cursor: pointer;
     outline: none;
-    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    transition: border-color 0.2s ease;
     appearance: none;
     background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232c3e50' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
     background-repeat: no-repeat;
-    background-position: right 1rem center;
-    background-size: 1.2em;
+    background-position: right 0.8rem center;
+    background-size: 1.1em;
 }
 
 .select-dias:focus {
     border-color: #2c3e50;
-    box-shadow: 0 0 0 3px rgba(44, 62, 80, 0.1);
 }
 
-#contenedor-menu {
+.btn-config {
+    padding: 0.65rem 1rem;
+    border-radius: 10px;
+    border: 2px solid #2c3e50;
+    background-color: #ffffff;
+    color: #2c3e50;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.btn-config:hover,
+.btn-config.activo {
+    background-color: #2c3e50;
+    color: #ffffff;
+}
+
+.header-buscador {
     max-width: 800px;
-    margin: 2rem auto;
+    margin: 0.7rem auto 0 auto;
+}
+
+.input-buscador-menu {
+    width: 100%;
+    padding: 0.6rem 1rem;
+    border-radius: 10px;
+    border: 2px solid #e9ecef;
+    background-color: #f8f9fa;
+    font-size: 0.92rem;
+    font-family: inherit;
+    color: #2c3e50;
+    outline: none;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.input-buscador-menu:focus {
+    border-color: #008080;
+    background-color: #ffffff;
+}
+
+/* =========================================
+   CONTENEDOR PRINCIPAL Y TARJETAS DE DÍAS
+   ========================================= */
+#contenedor-menu,
+.panel-config {
+    max-width: 800px;
+    margin: 1.8rem auto;
     padding: 0 1rem;
 }
 
@@ -75,53 +137,43 @@ h1 {
     box-shadow: 0 4px 15px rgba(0,0,0,0.05);
     margin-bottom: 2.5rem;
     overflow: hidden;
+    scroll-margin-top: 175px;
 }
 
 .dia-titulo {
     background-color: #2c3e50;
     color: #ffffff;
     padding: 1rem 1.5rem;
-    font-size: 1.4rem;
+    font-size: 1.35rem;
+    text-transform: uppercase;
     letter-spacing: 1px;
     margin: 0;
 }
 
+/* =========================================
+   SECCIONES DE COMIDA
+   ========================================= */
 .comida-seccion {
     padding: 1.5rem;
     border-bottom: 1px solid #f0f0f0;
-}
-
-.comida-seccion:first-child {
-    padding: 1rem;
 }
 
 .comida-seccion:last-child {
     border-bottom: none;
 }
 
-.seccion-cabecera {
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-    padding-bottom: 5px;
-    border-bottom: 2px solid #008080;
-}
-
 .tipo-comida {
     color: #008080;
     font-size: 0.85rem;
-    padding: 5px;
     text-transform: uppercase;
     font-weight: 800;
     margin-bottom: 1.2rem;
     display: block;
     letter-spacing: 0.5px;
+    border-bottom: 2px solid #008080;
     padding-bottom: 0.3rem;
 }
 
-/* Nuevo contenedor para separar varias comidas dentro del mismo tipo */
 .plato-contenedor {
     margin-bottom: 2rem;
 }
@@ -133,14 +185,13 @@ h1 {
 .plato-header {
     display: flex;
     align-items: flex-start;
-    gap: 1.5rem;
-    margin-bottom: 1.2rem;
+    gap: 1.3rem;
+    margin-bottom: 1rem;
     flex-wrap: wrap;
 }
 
-/* Imagen más grande */
 .plato-img {
-    width: 40%;
+    width: 100%;
     object-fit: cover;
     border-radius: 8px;
     box-shadow: 0 3px 8px rgba(0,0,0,0.15);
@@ -149,17 +200,51 @@ h1 {
 
 .plato-info {
     flex: 1;
-    min-width: 150px;
+    min-width: 160px;
 }
 
 .plato-titulo {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     color: #212529;
-    margin-bottom: 0.6rem;
-    line-height: 1.2;
+    margin-bottom: 0.5rem;
+    line-height: 1.25;
 }
 
-/* Botón más pequeño y sutil */
+.dias-asignados-badge {
+    display: inline-block;
+    margin-top: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background-color: #eef6f6;
+    color: #006666;
+    border: 1px solid #cce5e5;
+}
+
+.dias-asignados-badge.sin-dias {
+    background-color: #f1f3f5;
+    color: #6c757d;
+    border-color: #dee2e6;
+}
+
+.btn-limpiar-busqueda {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.btn-limpiar-busqueda:hover {
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
 .btn-tiktok {
     display: inline-flex;
     align-items: center;
@@ -171,7 +256,7 @@ h1 {
     font-size: 0.75rem;
     font-weight: 700;
     border: 1px solid #dee2e6;
-    transition: background-color 0.2s ease, transform 0.1s ease;
+    transition: background-color 0.2s ease;
 }
 
 .btn-tiktok:hover {
@@ -188,7 +273,7 @@ h1 {
 .ingredientes-lista {
     list-style-type: none;
     background-color: #f8f9fa;
-    padding: 1rem 1.5rem;
+    padding: 0.9rem 1.3rem;
     border-radius: 8px;
     border: 1px solid #e9ecef;
 }
@@ -196,7 +281,7 @@ h1 {
 .ingrediente-item {
     display: flex;
     justify-content: space-between;
-    padding: 0.4rem 0;
+    padding: 0.35rem 0;
     border-bottom: 1px dashed #dee2e6;
     gap: 1rem;
 }
@@ -218,27 +303,379 @@ h1 {
     min-width: 60px;
 }
 
+/* =========================================
+   PANEL DE CONFIGURACIÓN
+   ========================================= */
+.config-barra-superior {
+    background-color: #ffffff;
+    padding: 1.2rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.config-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.btn-primario,
+.btn-secundario {
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    border: none;
+    font-weight: 700;
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.btn-primario {
+    background-color: #008080;
+    color: #ffffff;
+}
+
+.btn-secundario {
+    background-color: #2c3e50;
+    color: #ffffff;
+}
+
+.estado-guardado {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #008080;
+    background-color: #eef6f6;
+    padding: 0.45rem 0.8rem;
+    border-radius: 6px;
+    border: 1px solid #cce5e5;
+}
+
+.estado-guardado.aviso {
+    color: #856404;
+    background-color: #fff3cd;
+    border-color: #ffeeba;
+}
+
+.input-buscador {
+    width: 100%;
+    padding: 0.65rem 1rem;
+    border: 1px solid #ced4da;
+    border-radius: 8px;
+    font-size: 0.95rem;
+}
+
+.config-card {
+    background-color: #ffffff;
+    border-radius: 12px;
+    padding: 1.3rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.05);
+    border-left: 5px solid #008080;
+}
+
+.config-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    gap: 0.8rem;
+}
+
+.config-id-badge {
+    background-color: #2c3e50;
+    color: #ffffff;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.btn-eliminar-receta {
+    background: none;
+    border: 1px solid #dc3545;
+    color: #dc3545;
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn-eliminar-receta:hover {
+    background-color: #dc3545;
+    color: #ffffff;
+}
+
+.config-grid-principal {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 0.8rem;
+    margin-bottom: 1rem;
+}
+
+.config-campo {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.config-campo label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #495057;
+    text-transform: uppercase;
+}
+
+.config-input,
+.config-select {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    font-size: 0.92rem;
+    font-family: inherit;
+    background-color: #fff;
+}
+
+.config-macros-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+    background-color: #f8f9fa;
+    padding: 0.8rem;
+    border-radius: 8px;
+}
+
+.config-dias-grupo {
+    margin-bottom: 1rem;
+}
+
+.config-dias-grupo > label {
+    display: block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #495057;
+    text-transform: uppercase;
+    margin-bottom: 0.4rem;
+}
+
+.dias-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.dia-pill-btn {
+    padding: 0.35rem 0.7rem;
+    border-radius: 20px;
+    border: 1px solid #ced4da;
+    background-color: #f8f9fa;
+    color: #495057;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.dia-pill-btn.activo {
+    background-color: #008080;
+    border-color: #008080;
+    color: #ffffff;
+}
+
+.config-ingredientes-titulo {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #495057;
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+    display: block;
+}
+
+.config-ing-fila {
+    display: grid;
+    grid-template-columns: 2fr 1.2fr auto;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    align-items: center;
+}
+
+.btn-quitar-ing {
+    background-color: #f1f3f5;
+    border: 1px solid #dee2e6;
+    color: #dc3545;
+    width: 34px;
+    height: 36px;
+    border-radius: 6px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-add-ing {
+    background-color: #eef6f6;
+    border: 1px dashed #008080;
+    color: #008080;
+    padding: 0.45rem 0.8rem;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 0.3rem;
+}
+
+.config-extras-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+    margin-top: 1rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid #f0f0f0;
+}
+
+.config-imagen-box {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    flex-wrap: wrap;
+}
+
+.config-img-preview {
+    width: 54px;
+    height: 54px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+    background-color: #f8f9fa;
+}
+
+.btn-subir-img {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: #008080;
+    color: #ffffff;
+    padding: 0.5rem 0.85rem;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-subir-img:hover {
+    opacity: 0.9;
+}
+
+/* =========================================
+   ADAPTACIÓN RESPONSIVA (MÓVIL - MENÚ HAMBURGUESA)
+   ========================================= */
 @media (max-width: 600px) {
     header {
-        padding: 1rem;
+        padding: 0.65rem 1rem;
+        text-align: left;
+    }
+
+    .header-top-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.6rem;
     }
 
     h1 {
-        font-size: 1.4rem;
-        margin-bottom: 0.8rem;
+        font-size: 1.25rem;
+        margin-bottom: 0;
     }
 
-    .select-dias {
-        max-width: 100%;
-        font-size: 1rem;
+    .header-top-acciones {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
     }
 
-    #contenedor-menu {
+    .btn-hamburguesa {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        border: 2px solid #2c3e50;
+        background-color: #ffffff;
+        color: #2c3e50;
+        font-size: 1.35rem;
+        font-weight: 700;
+        cursor: pointer;
+        line-height: 1;
+    }
+
+    .btn-hamburguesa.activo {
+        background-color: #2c3e50;
+        color: #ffffff;
+    }
+
+    .btn-volver-movil {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.45rem 0.8rem;
+        border-radius: 10px;
+        border: none;
+        background-color: #2c3e50;
+        color: #ffffff;
+        font-size: 0.85rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    /* Panel desplegable oculto por defecto en móvil */
+    .menu-desplegable-header {
+        display: none;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding-top: 0.75rem;
+        margin-top: 0.65rem;
+        border-top: 1px solid #e9ecef;
+    }
+
+    .menu-desplegable-header.abierto {
+        display: flex;
+    }
+
+    .header-controles {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+        width: 100%;
+    }
+
+    .select-dias,
+    .btn-config {
+        max-width: none;
+        width: 100%;
+        font-size: 0.92rem;
+    }
+
+    .header-buscador {
+        margin-top: 0;
+        width: 100%;
+    }
+
+    .input-buscador-menu {
+        font-size: 0.92rem;
+    }
+
+    #contenedor-menu,
+    .panel-config {
         margin: 1rem auto;
     }
 
+    /* El header ahora mide ~54px, así que el salto de scroll deja justo ese margen */
     .dia-card {
         margin-bottom: 1.5rem;
+        scroll-margin-top: 68px;
     }
 
     .dia-titulo {
@@ -251,10 +688,9 @@ h1 {
     }
 
     .plato-header {
-        gap: 1rem;
+        gap: 0.9rem;
     }
 
-    /* Ajuste de imagen grande para móviles */
     .plato-img {
         width: 100%;
     }
@@ -265,5 +701,14 @@ h1 {
 
     .ingredientes-lista {
         padding: 0.8rem 1rem;
+    }
+
+    .config-grid-principal,
+    .config-extras-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .config-ing-fila {
+        grid-template-columns: 1.6fr 1fr auto;
     }
 }
