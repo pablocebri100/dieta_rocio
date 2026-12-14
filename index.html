@@ -50,9 +50,32 @@
         <div class="config-barra-superior">
             <div class="config-acciones">
                 <button id="btn-nueva-receta" class="btn-primario" type="button">+ Nueva Receta</button>
-                <button id="btn-vincular-archivo" class="btn-secundario oculto" type="button">📂 Vincular menu.json</button>
+                <button id="btn-toggle-github" class="btn-secundario" type="button">🔑 GitHub</button>
                 <button id="btn-descargar-json" class="btn-secundario" type="button">💾 Descargar copia</button>
             </div>
+
+            <div id="box-github-config" class="github-config-box oculto">
+                <div class="github-grid">
+                    <div class="config-campo">
+                        <label>Usuario GitHub</label>
+                        <input type="text" id="gh-owner" class="config-input" placeholder="tu-usuario">
+                    </div>
+                    <div class="config-campo">
+                        <label>Repositorio</label>
+                        <input type="text" id="gh-repo" class="config-input" placeholder="nombre-del-repo">
+                    </div>
+                    <div class="config-campo">
+                        <label>Rama</label>
+                        <input type="text" id="gh-branch" class="config-input" value="main" placeholder="main">
+                    </div>
+                    <div class="config-campo">
+                        <label>Personal Access Token</label>
+                        <input type="password" id="gh-token" class="config-input" placeholder="github_pat_...">
+                    </div>
+                </div>
+                <button id="btn-guardar-github" class="btn-primario" type="button">Conectar y guardar credenciales</button>
+            </div>
+
             <div id="estado-guardado" class="estado-guardado">Listo para editar</div>
             <input type="text" id="buscador-config" class="input-buscador" placeholder="🔍 Buscar receta por nombre o ingrediente...">
         </div>
