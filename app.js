@@ -15,14 +15,26 @@ document.addEventListener('DOMContentLoaded', () => {
     const listaRecetasConfig = document.getElementById('lista-recetas-config');
     const buscadorConfig = document.getElementById('buscador-config');
     const btnNuevaReceta = document.getElementById('btn-nueva-receta');
-    const btnVincularArchivo = document.getElementById('btn-vincular-archivo');
     const btnDescargarJson = document.getElementById('btn-descargar-json');
     const estadoGuardado = document.getElementById('estado-guardado');
 
+    // Elementos de conexión con GitHub
+    const btnToggleGithub = document.getElementById('btn-toggle-github');
+    const boxGithubConfig = document.getElementById('box-github-config');
+    const inpGhOwner = document.getElementById('gh-owner');
+    const inpGhRepo = document.getElementById('gh-repo');
+    const inpGhBranch = document.getElementById('gh-branch');
+    const inpGhToken = document.getElementById('gh-token');
+    const btnGuardarGithub = document.getElementById('btn-guardar-github');
+
+    const STORAGE_KEY_GH = 'dieta_github_config_v1';
+
     let datosMenu = [];
     let modoConfiguracion = false;
-    let fileHandle = null;
     let temporizadorGuardado = null;
+    let shaMenuJson = null;
+    let guardandoEnCurso = false;
+    let guardadoPendiente = false;
 
     const ordenDias = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"];
     const etiquetasDiasCortas = {
@@ -42,6 +54,9 @@ document.addEventListener('DOMContentLoaded', () => {
         { titulo: "CENA", tipos: ["CENA"] }
     ];
 
+    // =========================================
+    // UTILIDADES DE TEXTO Y CODIFICACIÓN UTF-8
+    // =========================================
     function normalizarTexto(texto) {
         return String(texto || '')
             .normalize('NFD')
@@ -50,7 +65,402 @@ document.addEventListener('DOMContentLoaded', () => {
             .trim();
     }
 
-    // --- CONTROL DEL MENÚ HAMBURGUESA EN MÓVIL ---
+    function limpiarNombreArchivo(nombre) {
+        const limpio = String(nombre || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim()
+            .replace(/[\s\-]+/g, '_')
+            .replace(/[^a-z0-9_]/g, '')
+            .replace(/_+/g, '_')
+            .replace(/^_+|_+$/g, '');
+        return limpio || 'receta';
+    }
+
+    function textoABase64(texto) {
+        const bytes = new TextEncoder().encode(texto);
+        let binario = '';
+        for (let i = 0; i < bytes.length; i++) {
+            binario += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binario);
+    }
+
+    function base64ATexto(b64) {
+        const limpio = b64.replace(/\s/g, '');
+        const binario = atob(limpio);
+        const bytes = new Uint8Array(binario.length);
+        for (let i = 0; i < binario.length; i++) {
+            bytes[i] = binario.charCodeAt(i);
+        }
+        return new TextDecoder('utf-8').decode(bytes);
+    }
+
+    function escaparHtml(texto) {
+        return String(texto)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    // =========================================
+    // GESTIÓN DE CREDENCIALES GITHUB
+    // =========================================
+    function obtenerConfigGithub() {
+        try {
+            const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY_GH) || 'null');
+            if (guardado && guardado.owner && guardado.repo && guardado.token) {
+                return {
+                    owner: guardado.owner.trim(),
+                    repo: guardado.repo.trim(),
+                    branch: (guardado.branch || 'main').trim(),
+                    token: guardado.token.trim()
+                };
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function cargarInputsGithub() {
+        const cfg = obtenerConfigGithub();
+        if (cfg) {
+            if (inpGhOwner) inpGhOwner.value = cfg.owner;
+            if (inpGhRepo) inpGhRepo.value = cfg.repo;
+            if (inpGhBranch) inpGhBranch.value = cfg.branch;
+            if (inpGhToken) inpGhToken.value = cfg.token;
+            if (btnToggleGithub) btnToggleGithub.textContent = '✅ GitHub conectado';
+        } else {
+            // Intentar deducir usuario y repo desde la URL de GitHub Pages (usuario.github.io/repo)
+            if (window.location.hostname.endsWith('.github.io')) {
+                const autoOwner = window.location.hostname.split('.')[0];
+                const partesRuta = window.location.pathname.split('/').filter(Boolean);
+                if (inpGhOwner && !inpGhOwner.value) inpGhOwner.value = autoOwner;
+                if (inpGhRepo && !inpGhRepo.value && partesRuta.length > 0) {
+                    inpGhRepo.value = partesRuta[0];
+                }
+            }
+        }
+    }
+
+    cargarInputsGithub();
+
+    if (btnToggleGithub && boxGithubConfig) {
+        btnToggleGithub.addEventListener('click', () => {
+            boxGithubConfig.classList.toggle('oculto');
+        });
+    }
+
+    if (btnGuardarGithub) {
+        btnGuardarGithub.addEventListener('click', async () => {
+            const owner = inpGhOwner.value.trim();
+            const repo = inpGhRepo.value.trim();
+            const branch = inpGhBranch.value.trim() || 'main';
+            const token = inpGhToken.value.trim();
+
+            if (!owner || !repo || !token) {
+                alert('Rellena Usuario, Repositorio y Token de GitHub.');
+                return;
+            }
+
+            if (estadoGuardado) {
+                estadoGuardado.textContent = '⏳ Verificando conexión con GitHub...';
+                estadoGuardado.classList.remove('aviso');
+            }
+
+            try {
+                const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+
+                if (!res.ok) {
+                    throw new Error(`Error ${res.status}: revisa usuario, repositorio o permisos del token.`);
+                }
+
+                localStorage.setItem(STORAGE_KEY_GH, JSON.stringify({ owner, repo, branch, token }));
+                shaMenuJson = null;
+                if (btnToggleGithub) btnToggleGithub.textContent = '✅ GitHub conectado';
+                if (boxGithubConfig) boxGithubConfig.classList.add('oculto');
+                if (estadoGuardado) {
+                    estadoGuardado.textContent = `✅ Conectado a ${owner}/${repo} (${branch})`;
+                }
+            } catch (err) {
+                if (estadoGuardado) {
+                    estadoGuardado.textContent = `⚠️ ${err.message}`;
+                    estadoGuardado.classList.add('aviso');
+                }
+            }
+        });
+    }
+
+    // =========================================
+    // CARGA INICIAL DE menu.json
+    // =========================================
+    async function cargarMenuInicial() {
+        const cfg = obtenerConfigGithub();
+
+        // Si el usuario tiene GitHub conectado, leemos directo de la API para evitar caché de GitHub Pages
+        if (cfg) {
+            try {
+                const urlApi = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/menu.json?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`;
+                const res = await fetch(urlApi, {
+                    cache: 'no-store',
+                    headers: {
+                        'Authorization': `Bearer ${cfg.token}`,
+                        'Accept': 'application/vnd.github+json'
+                    }
+                });
+                if (res.ok) {
+                    const fileData = await res.json();
+                    shaMenuJson = fileData.sha;
+                    datosMenu = JSON.parse(base64ATexto(fileData.content));
+                    renderizarMenu();
+                    return;
+                }
+            } catch (e) {
+                console.warn('No se pudo leer desde GitHub API, usando archivo público:', e);
+            }
+        }
+
+        // Carga pública estándar (funciona para cualquier visitante sin token)
+        try {
+            const response = await fetch('menu.json?t=' + Date.now(), { cache: 'no-store' });
+            if (!response.ok) throw new Error("No se pudo cargar el JSON");
+            datosMenu = await response.json();
+            renderizarMenu();
+        } catch (error) {
+            console.error('Error:', error);
+            contenedorMenu.innerHTML = `<p style="text-align:center; padding: 2rem;">Error al cargar <code>menu.json</code>.</p>`;
+        }
+    }
+
+    cargarMenuInicial();
+
+    // =========================================
+    // GUARDADO AUTOMÁTICO EN GITHUB (menu.json)
+    // =========================================
+    function guardarDirectoEnJson() {
+        const cfg = obtenerConfigGithub();
+        if (!cfg) {
+            if (estadoGuardado) {
+                estadoGuardado.textContent = '⚠️ Configura tu token arriba en "🔑 GitHub" para guardar los cambios online.';
+                estadoGuardado.classList.add('aviso');
+            }
+            if (boxGithubConfig) boxGithubConfig.classList.remove('oculto');
+            return;
+        }
+
+        if (estadoGuardado) {
+            estadoGuardado.textContent = '⏳ Guardando cambios en GitHub...';
+            estadoGuardado.classList.remove('aviso');
+        }
+
+        clearTimeout(temporizadorGuardado);
+        temporizadorGuardado = setTimeout(() => {
+            ejecutarCommitMenuJson();
+        }, 800);
+    }
+
+    async function ejecutarCommitMenuJson() {
+        const cfg = obtenerConfigGithub();
+        if (!cfg) return;
+
+        if (guardandoEnCurso) {
+            guardadoPendiente = true;
+            return;
+        }
+
+        guardandoEnCurso = true;
+        guardadoPendiente = false;
+
+        try {
+            const urlContents = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/menu.json`;
+            const headers = {
+                'Authorization': `Bearer ${cfg.token}`,
+                'Accept': 'application/vnd.github+json',
+                'Content-Type': 'application/json'
+            };
+
+            // Obtener SHA actual si no lo tenemos
+            if (!shaMenuJson) {
+                const getRes = await fetch(`${urlContents}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, {
+                    cache: 'no-store',
+                    headers
+                });
+                if (getRes.ok) {
+                    const info = await getRes.json();
+                    shaMenuJson = info.sha;
+                }
+            }
+
+            const ordenado = [...datosMenu].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+            const contenidoBase64 = textoABase64(JSON.stringify(ordenado, null, 4));
+
+            const bodyPayload = {
+                message: 'Actualizar menu.json desde la web',
+                content: contenidoBase64,
+                branch: cfg.branch
+            };
+            if (shaMenuJson) bodyPayload.sha = shaMenuJson;
+
+            let putRes = await fetch(urlContents, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify(bodyPayload)
+            });
+
+            // Si hubo conflicto de SHA (409), refrescamos SHA y reintentamos una vez
+            if (putRes.status === 409) {
+                const retryGet = await fetch(`${urlContents}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, {
+                    cache: 'no-store',
+                    headers
+                });
+                if (retryGet.ok) {
+                    const info = await retryGet.json();
+                    bodyPayload.sha = info.sha;
+                    putRes = await fetch(urlContents, {
+                        method: 'PUT',
+                        headers,
+                        body: JSON.stringify(bodyPayload)
+                    });
+                }
+            }
+
+            if (!putRes.ok) {
+                const errData = await putRes.json().catch(() => ({}));
+                throw new Error(errData.message || `Error HTTP ${putRes.status}`);
+            }
+
+            const resJson = await putRes.json();
+            if (resJson.content && resJson.content.sha) {
+                shaMenuJson = resJson.content.sha;
+            }
+
+            if (estadoGuardado) {
+                estadoGuardado.textContent = '✅ Guardado en GitHub (menu.json actualizado)';
+                estadoGuardado.classList.remove('aviso');
+            }
+        } catch (err) {
+            console.error('Error guardando en GitHub:', err);
+            shaMenuJson = null;
+            if (estadoGuardado) {
+                estadoGuardado.textContent = `⚠️ Error al guardar en GitHub: ${err.message}`;
+                estadoGuardado.classList.add('aviso');
+            }
+        } finally {
+            guardandoEnCurso = false;
+            if (guardadoPendiente) {
+                ejecutarCommitMenuJson();
+            }
+        }
+    }
+
+    // =========================================
+    // SUBIDA DE IMÁGENES A GITHUB
+    // =========================================
+    function optimizarImagenABase64(archivo) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('Formato de imagen no válido'));
+                img.onload = () => {
+                    const MAX_LADO = 1200;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > MAX_LADO || height > MAX_LADO) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_LADO) / width);
+                            width = MAX_LADO;
+                        } else {
+                            width = Math.round((width * MAX_LADO) / height);
+                            height = MAX_LADO;
+                        }
+                    }
+
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const esPng = archivo.type === 'image/png';
+                    const mimeSalida = esPng ? 'image/png' : 'image/jpeg';
+                    const extSalida = esPng ? '.png' : '.jpg';
+                    const dataUrl = canvas.toDataURL(mimeSalida, 0.85);
+
+                    resolve({
+                        dataUrl,
+                        base64Puro: dataUrl.split(',')[1],
+                        ext: extSalida
+                    });
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(archivo);
+        });
+    }
+
+    async function subirImagenAGithub(plato, archivo) {
+        const cfg = obtenerConfigGithub();
+        if (!cfg) {
+            if (boxGithubConfig) boxGithubConfig.classList.remove('oculto');
+            throw new Error('Configura primero tus credenciales en "🔑 GitHub".');
+        }
+
+        const { dataUrl, base64Puro, ext } = await optimizarImagenABase64(archivo);
+        const idFormateado = String(Number(plato.id) || 0).padStart(3, '0');
+        const nombreLimpio = limpiarNombreArchivo(plato.nombre);
+        const rutaArchivo = `imagenes/${idFormateado}_${nombreLimpio}${ext}`;
+
+        const urlApi = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${rutaArchivo}`;
+        const headers = {
+            'Authorization': `Bearer ${cfg.token}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+        };
+
+        // Comprobar si la imagen ya existía para obtener su SHA y poder sobrescribirla
+        let shaExistente = null;
+        const checkRes = await fetch(`${urlApi}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, {
+            cache: 'no-store',
+            headers
+        });
+        if (checkRes.ok) {
+            const info = await checkRes.json();
+            shaExistente = info.sha;
+        }
+
+        const payload = {
+            message: `Subir imagen ${rutaArchivo}`,
+            content: base64Puro,
+            branch: cfg.branch
+        };
+        if (shaExistente) payload.sha = shaExistente;
+
+        const putRes = await fetch(urlApi, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify(payload)
+        });
+
+        if (!putRes.ok) {
+            const errData = await putRes.json().catch(() => ({}));
+            throw new Error(errData.message || `Error HTTP ${putRes.status}`);
+        }
+
+        return { ruta: rutaArchivo, previewUrl: dataUrl };
+    }
+
+    // =========================================
+    // CONTROL DEL MENÚ HAMBURGUESA EN MÓVIL
+    // =========================================
     function setMenuMovilAbierto(abierto) {
         if (!menuDesplegableHeader || !btnMenuHamburguesa) return;
         menuDesplegableHeader.classList.toggle('abierto', abierto);
@@ -72,32 +482,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Cerrar el menú hamburguesa si se toca fuera de la cabecera
     document.addEventListener('click', (e) => {
         if (headerPrincipal && !headerPrincipal.contains(e.target)) {
             setMenuMovilAbierto(false);
         }
     });
 
-    if (btnVincularArchivo && 'showOpenFilePicker' in window) {
-        btnVincularArchivo.classList.remove('oculto');
-    }
-
-    fetch('menu.json?t=' + Date.now())
-        .then(response => {
-            if (!response.ok) throw new Error("No se pudo cargar el JSON");
-            return response.json();
-        })
-        .then(data => {
-            datosMenu = data;
-            renderizarMenu();
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            contenedorMenu.innerHTML = `<p style="text-align:center; padding: 2rem;">Error al cargar el menú. Asegúrate de tener <code>python server.py</code> activo.</p>`;
-        });
-
-    // Buscador global entre todas las recetas del JSON
     if (buscadorMenu) {
         buscadorMenu.addEventListener('input', renderizarMenu);
         buscadorMenu.addEventListener('keydown', (e) => {
@@ -142,59 +532,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function guardarDirectoEnJson() {
-        if (estadoGuardado) {
-            estadoGuardado.textContent = '⏳ Guardando en menu.json...';
-            estadoGuardado.classList.remove('aviso');
-        }
-
-        clearTimeout(temporizadorGuardado);
-        temporizadorGuardado = setTimeout(async () => {
-            const ordenado = [...datosMenu].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
-            const contenidoJson = JSON.stringify(ordenado, null, 4);
-
-            if (fileHandle) {
-                try {
-                    const writable = await fileHandle.createWritable();
-                    await writable.write(contenidoJson);
-                    await writable.close();
-                    if (estadoGuardado) estadoGuardado.textContent = '✅ Guardado directo en tu archivo menu.json';
-                    return;
-                } catch (err) {
-                    console.error('Error escribiendo en fileHandle:', err);
-                }
-            }
-
-            try {
-                const res = await fetch('/guardar', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: contenidoJson
-                });
-                if (!res.ok) throw new Error('Servidor sin ruta /guardar');
-                if (estadoGuardado) estadoGuardado.textContent = '✅ Guardado automáticamente en menu.json';
-            } catch (err) {
-                if (estadoGuardado) {
-                    estadoGuardado.textContent = '⚠️ No se detectó server.py. Usa "Vincular menu.json" o "Descargar copia".';
-                    estadoGuardado.classList.add('aviso');
-                }
-            }
-        }, 300);
-    }
-
-    if (btnVincularArchivo) {
-        btnVincularArchivo.addEventListener('click', async () => {
-            try {
-                const [handle] = await window.showOpenFilePicker({
-                    types: [{ description: 'Archivo JSON', accept: { 'application/json': ['.json'] } }]
-                });
-                fileHandle = handle;
-                btnVincularArchivo.textContent = '✅ Archivo vinculado';
-                guardarDirectoEnJson();
-            } catch (e) {}
-        });
-    }
-
     if (btnToggleConfig && panelConfig) {
         btnToggleConfig.addEventListener('click', () => {
             modoConfiguracion = !modoConfiguracion;
@@ -212,6 +549,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 panelConfig.style.display = 'block';
                 btnToggleConfig.textContent = '← Volver al Menú';
                 btnToggleConfig.classList.add('activo');
+
+                // Si aún no hay credenciales guardadas, mostramos el formulario de GitHub abierto
+                if (!obtenerConfigGithub() && boxGithubConfig) {
+                    boxGithubConfig.classList.remove('oculto');
+                }
                 renderizarPanelConfiguracion();
             } else {
                 panelConfig.classList.add('oculto');
@@ -230,6 +572,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // =========================================
+    // RENDERIZADO DEL MENÚ Y MODAL SIMILARES
+    // =========================================
     function abrirModalReceta(plato) {
         const modalPrevio = document.getElementById('modal-receta');
         if (modalPrevio) modalPrevio.remove();
@@ -340,9 +685,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (plato.imagen && !plato.imagen.includes('imagen_no_encontrada')) {
             const img = document.createElement('img');
             img.className = 'plato-img';
-            img.src = `${plato.imagen}?t=${Date.now()}`;
+            img.src = plato.imagen;
             img.alt = plato.nombre;
-            img.onerror = () => img.style.display = 'none';
+
+            // Si la foto se acaba de subir y GitHub Pages aún está desplegando, intenta cargar desde raw.githubusercontent
+            let intentoRaw = false;
+            img.onerror = () => {
+                const cfg = obtenerConfigGithub();
+                if (!intentoRaw && cfg && !plato.imagen.startsWith('http')) {
+                    intentoRaw = true;
+                    img.src = `https://raw.githubusercontent.com/${cfg.owner}/${cfg.repo}/${cfg.branch}/${plato.imagen}?t=${Date.now()}`;
+                } else {
+                    img.style.display = 'none';
+                }
+            };
             platoHeader.appendChild(img);
         }
 
@@ -927,13 +1283,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="config-campo">
                         <label>Imagen del plato</label>
                         <div class="config-imagen-box">
-                            <img src="${tieneImg ? escaparHtml(plato.imagen) + '?t=' + Date.now() : ''}"
+                            <img src="${tieneImg ? escaparHtml(plato.imagen) : ''}"
                                  class="config-img-preview ${tieneImg ? '' : 'oculto'}"
                                  alt="Vista previa">
                             <label for="${inputFileId}" class="btn-subir-img">📷 Subir imagen</label>
                             <input type="file" id="${inputFileId}" accept="image/*" class="inp-file-img oculto">
                         </div>
-                        <input type="text" class="config-input inp-imagen" placeholder="imagenes/001_plato.png" value="${escaparHtml(plato.imagen || '')}">
+                        <input type="text" class="config-input inp-imagen" placeholder="imagenes/001_plato.jpg" value="${escaparHtml(plato.imagen || '')}">
                     </div>
                     <div class="config-campo">
                         <label>Enlace TikTok</label>
@@ -966,55 +1322,36 @@ document.addEventListener('DOMContentLoaded', () => {
             const inpRutaImg = card.querySelector('.inp-imagen');
             const imgPreview = card.querySelector('.config-img-preview');
 
-            inpFile.addEventListener('change', (e) => {
+            inpFile.addEventListener('change', async (e) => {
                 const archivo = e.target.files[0];
                 if (!archivo) return;
 
                 if (estadoGuardado) {
-                    estadoGuardado.textContent = '⏳ Subiendo imagen...';
+                    estadoGuardado.textContent = '⏳ Subiendo imagen a GitHub...';
                     estadoGuardado.classList.remove('aviso');
                 }
 
-                const reader = new FileReader();
-                reader.onload = async () => {
-                    try {
-                        const res = await fetch('/subir-imagen', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                id: datosMenu[indexReal].id,
-                                nombre: datosMenu[indexReal].nombre,
-                                filename: archivo.name,
-                                imagen_base64: reader.result
-                            })
-                        });
-
-                        const resultado = await res.json();
-                        if (!res.ok || !resultado.ok) {
-                            throw new Error(resultado.error || 'Error al subir imagen');
-                        }
-
-                        datosMenu[indexReal].imagen = resultado.ruta;
-                        inpRutaImg.value = resultado.ruta;
-                        imgPreview.src = `${resultado.ruta}?t=${Date.now()}`;
-                        imgPreview.classList.remove('oculto');
-                        guardarDirectoEnJson();
-                    } catch (err) {
-                        console.error(err);
-                        if (estadoGuardado) {
-                            estadoGuardado.textContent = '⚠️ Error al subir la imagen. Comprueba que server.py esté activo.';
-                            estadoGuardado.classList.add('aviso');
-                        }
+                try {
+                    const { ruta, previewUrl } = await subirImagenAGithub(datosMenu[indexReal], archivo);
+                    datosMenu[indexReal].imagen = ruta;
+                    inpRutaImg.value = ruta;
+                    imgPreview.src = previewUrl;
+                    imgPreview.classList.remove('oculto');
+                    guardarDirectoEnJson();
+                } catch (err) {
+                    console.error(err);
+                    if (estadoGuardado) {
+                        estadoGuardado.textContent = `⚠️ Error al subir imagen: ${err.message}`;
+                        estadoGuardado.classList.add('aviso');
                     }
-                };
-                reader.readAsDataURL(archivo);
+                }
             });
 
             inpRutaImg.addEventListener('input', (e) => {
                 const val = e.target.value.trim();
                 datosMenu[indexReal].imagen = val === '' ? null : val;
                 if (val) {
-                    imgPreview.src = `${val}?t=${Date.now()}`;
+                    imgPreview.src = val;
                     imgPreview.classList.remove('oculto');
                 } else {
                     imgPreview.classList.add('oculto');
@@ -1095,13 +1432,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
             listaRecetasConfig.appendChild(card);
         });
-    }
-
-    function escaparHtml(texto) {
-        return String(texto)
-            .replace(/&/g, '&amp;')
-            .replace(/"/g, '&quot;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
     }
 });
