@@ -1,12 +1,40 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const headerPrincipal = document.getElementById('header-principal');
+    const btnMenuHamburguesa = document.getElementById('btn-menu-hamburguesa');
+    const btnVolverMovil = document.getElementById('btn-volver-movil');
+    const menuDesplegableHeader = document.getElementById('menu-desplegable-header');
+
     const contenedorMenu = document.getElementById('contenedor-menu');
     const filtroDias = document.getElementById('filtro-dias');
-    const selectorOrden = document.getElementById('selectorOrden'); 
+    const selectorOrden = document.getElementById('selectorOrden');
+    const buscadorMenu = document.getElementById('buscador-menu');
+    const contenedorBuscadorMenu = document.getElementById('contenedor-buscador-menu');
+
+    const btnToggleConfig = document.getElementById('btn-toggle-config');
+    const panelConfig = document.getElementById('panel-config');
+    const listaRecetasConfig = document.getElementById('lista-recetas-config');
+    const buscadorConfig = document.getElementById('buscador-config');
+    const btnNuevaReceta = document.getElementById('btn-nueva-receta');
+    const btnVincularArchivo = document.getElementById('btn-vincular-archivo');
+    const btnDescargarJson = document.getElementById('btn-descargar-json');
+    const estadoGuardado = document.getElementById('estado-guardado');
 
     let datosMenu = [];
-    
+    let modoConfiguracion = false;
+    let fileHandle = null;
+    let temporizadorGuardado = null;
+
     const ordenDias = ["LUNES", "MARTES", "MIERCOLES", "JUEVES", "VIERNES", "SABADO", "DOMINGO"];
-    
+    const etiquetasDiasCortas = {
+        "LUNES": "Lun",
+        "MARTES": "Mar",
+        "MIERCOLES": "Mié",
+        "JUEVES": "Jue",
+        "VIERNES": "Vie",
+        "SABADO": "Sáb",
+        "DOMINGO": "Dom"
+    };
+
     const seccionesVisibles = [
         { titulo: "DESAYUNO Y ALMUERZO", tipos: ["DESAYUNO", "ALMUERZO"], plegable: true },
         { titulo: "COMIDA", tipos: ["COMIDA"] },
@@ -14,24 +42,194 @@ document.addEventListener('DOMContentLoaded', () => {
         { titulo: "CENA", tipos: ["CENA"] }
     ];
 
-    fetch('menu.json')
+    function normalizarTexto(texto) {
+        return String(texto || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+    }
+
+    // --- CONTROL DEL MENÚ HAMBURGUESA EN MÓVIL ---
+    function setMenuMovilAbierto(abierto) {
+        if (!menuDesplegableHeader || !btnMenuHamburguesa) return;
+        menuDesplegableHeader.classList.toggle('abierto', abierto);
+        btnMenuHamburguesa.classList.toggle('activo', abierto);
+        btnMenuHamburguesa.textContent = abierto ? '✕' : '☰';
+        btnMenuHamburguesa.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    }
+
+    if (btnMenuHamburguesa) {
+        btnMenuHamburguesa.addEventListener('click', () => {
+            const estaAbierto = menuDesplegableHeader.classList.contains('abierto');
+            setMenuMovilAbierto(!estaAbierto);
+        });
+    }
+
+    if (btnVolverMovil && btnToggleConfig) {
+        btnVolverMovil.addEventListener('click', () => {
+            btnToggleConfig.click();
+        });
+    }
+
+    // Cerrar el menú hamburguesa si se toca fuera de la cabecera
+    document.addEventListener('click', (e) => {
+        if (headerPrincipal && !headerPrincipal.contains(e.target)) {
+            setMenuMovilAbierto(false);
+        }
+    });
+
+    if (btnVincularArchivo && 'showOpenFilePicker' in window) {
+        btnVincularArchivo.classList.remove('oculto');
+    }
+
+    fetch('menu.json?t=' + Date.now())
         .then(response => {
             if (!response.ok) throw new Error("No se pudo cargar el JSON");
             return response.json();
         })
         .then(data => {
             datosMenu = data;
-            renderizarMenu(); 
+            renderizarMenu();
         })
         .catch(error => {
             console.error('Error:', error);
-            contenedorMenu.innerHTML = `<p style="text-align:center; padding: 2rem;">Error al cargar el menú.</p>`;
+            contenedorMenu.innerHTML = `<p style="text-align:center; padding: 2rem;">Error al cargar el menú. Asegúrate de tener <code>python server.py</code> activo.</p>`;
         });
 
-    filtroDias.addEventListener('change', renderizarMenu);
-    selectorOrden.addEventListener('change', renderizarMenu);
+    // Buscador global entre todas las recetas del JSON
+    if (buscadorMenu) {
+        buscadorMenu.addEventListener('input', renderizarMenu);
+        buscadorMenu.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                buscadorMenu.blur();
+                setMenuMovilAbierto(false);
+            }
+        });
+    }
 
-    // --- NUEVA FUNCIÓN: MODAL PRO PARA LAS ALTERNATIVAS ---
+    filtroDias.addEventListener('change', () => {
+        setMenuMovilAbierto(false);
+
+        if (buscadorMenu && buscadorMenu.value.trim() !== '') {
+            buscadorMenu.value = '';
+            renderizarMenu();
+        }
+
+        const criterioOrden = selectorOrden ? selectorOrden.value : 'defecto';
+        if (criterioOrden !== 'defecto') {
+            renderizarMenu();
+            return;
+        }
+
+        const diaSeleccionado = filtroDias.value;
+        if (diaSeleccionado === 'TODOS') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+        }
+
+        const tarjetaDia = document.getElementById(`dia-${diaSeleccionado}`);
+        if (tarjetaDia) {
+            tarjetaDia.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    });
+
+    if (selectorOrden) {
+        selectorOrden.addEventListener('change', () => {
+            setMenuMovilAbierto(false);
+            renderizarMenu();
+        });
+    }
+
+    function guardarDirectoEnJson() {
+        if (estadoGuardado) {
+            estadoGuardado.textContent = '⏳ Guardando en menu.json...';
+            estadoGuardado.classList.remove('aviso');
+        }
+
+        clearTimeout(temporizadorGuardado);
+        temporizadorGuardado = setTimeout(async () => {
+            const ordenado = [...datosMenu].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+            const contenidoJson = JSON.stringify(ordenado, null, 4);
+
+            if (fileHandle) {
+                try {
+                    const writable = await fileHandle.createWritable();
+                    await writable.write(contenidoJson);
+                    await writable.close();
+                    if (estadoGuardado) estadoGuardado.textContent = '✅ Guardado directo en tu archivo menu.json';
+                    return;
+                } catch (err) {
+                    console.error('Error escribiendo en fileHandle:', err);
+                }
+            }
+
+            try {
+                const res = await fetch('/guardar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: contenidoJson
+                });
+                if (!res.ok) throw new Error('Servidor sin ruta /guardar');
+                if (estadoGuardado) estadoGuardado.textContent = '✅ Guardado automáticamente en menu.json';
+            } catch (err) {
+                if (estadoGuardado) {
+                    estadoGuardado.textContent = '⚠️ No se detectó server.py. Usa "Vincular menu.json" o "Descargar copia".';
+                    estadoGuardado.classList.add('aviso');
+                }
+            }
+        }, 300);
+    }
+
+    if (btnVincularArchivo) {
+        btnVincularArchivo.addEventListener('click', async () => {
+            try {
+                const [handle] = await window.showOpenFilePicker({
+                    types: [{ description: 'Archivo JSON', accept: { 'application/json': ['.json'] } }]
+                });
+                fileHandle = handle;
+                btnVincularArchivo.textContent = '✅ Archivo vinculado';
+                guardarDirectoEnJson();
+            } catch (e) {}
+        });
+    }
+
+    if (btnToggleConfig && panelConfig) {
+        btnToggleConfig.addEventListener('click', () => {
+            modoConfiguracion = !modoConfiguracion;
+            setMenuMovilAbierto(false);
+
+            if (modoConfiguracion) {
+                contenedorMenu.style.display = 'none';
+                filtroDias.style.display = 'none';
+                if (selectorOrden) selectorOrden.style.display = 'none';
+                if (contenedorBuscadorMenu) contenedorBuscadorMenu.style.display = 'none';
+                if (btnMenuHamburguesa) btnMenuHamburguesa.classList.add('oculto');
+                if (btnVolverMovil) btnVolverMovil.classList.remove('oculto');
+
+                panelConfig.classList.remove('oculto');
+                panelConfig.style.display = 'block';
+                btnToggleConfig.textContent = '← Volver al Menú';
+                btnToggleConfig.classList.add('activo');
+                renderizarPanelConfiguracion();
+            } else {
+                panelConfig.classList.add('oculto');
+                panelConfig.style.display = 'none';
+                contenedorMenu.style.display = '';
+                filtroDias.style.display = '';
+                if (selectorOrden) selectorOrden.style.display = '';
+                if (contenedorBuscadorMenu) contenedorBuscadorMenu.style.display = '';
+                if (btnMenuHamburguesa) btnMenuHamburguesa.classList.remove('oculto');
+                if (btnVolverMovil) btnVolverMovil.classList.add('oculto');
+
+                btnToggleConfig.textContent = '⚙️ Configurar';
+                btnToggleConfig.classList.remove('activo');
+                renderizarMenu();
+            }
+        });
+    }
+
     function abrirModalReceta(plato) {
         const modalPrevio = document.getElementById('modal-receta');
         if (modalPrevio) modalPrevio.remove();
@@ -48,9 +246,8 @@ document.addEventListener('DOMContentLoaded', () => {
         overlay.style.display = 'flex';
         overlay.style.justifyContent = 'center';
         overlay.style.alignItems = 'center';
-        overlay.style.backdropFilter = 'blur(4px)'; 
+        overlay.style.backdropFilter = 'blur(4px)';
 
-        // Botón "X" exterior
         const btnCerrar = document.createElement('div');
         btnCerrar.innerHTML = '&times;';
         btnCerrar.style.position = 'absolute';
@@ -62,26 +259,24 @@ document.addEventListener('DOMContentLoaded', () => {
         btnCerrar.style.cursor = 'pointer';
         btnCerrar.style.zIndex = '10000';
         btnCerrar.style.lineHeight = '1';
-        
-        // Contenedor interno de la tarjeta
+
         const contenedorInterno = document.createElement('div');
         contenedorInterno.style.backgroundColor = '#fff';
         contenedorInterno.style.borderRadius = '12px';
         contenedorInterno.style.padding = '20px';
         contenedorInterno.style.maxWidth = '90%';
-        contenedorInterno.style.width = '500px'; 
+        contenedorInterno.style.width = '500px';
         contenedorInterno.style.maxHeight = '90vh';
         contenedorInterno.style.overflowY = 'auto';
         contenedorInterno.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
-        
-        const tarjeta = crearTarjetaPlato(plato, true);
-        
-        // Limpiamos los botones interactivos dentro del modal para evitar recursividad
+
+        const tarjeta = crearTarjetaPlato(plato, true, true);
+
         const botonesModal = tarjeta.querySelectorAll('button');
         botonesModal.forEach(btn => {
-            if(btn.textContent.includes('Similares')) {
-                btn.nextElementSibling?.remove(); 
-                btn.remove(); 
+            if (btn.textContent.includes('Similar')) {
+                btn.nextElementSibling?.remove();
+                btn.remove();
             }
         });
 
@@ -93,11 +288,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const cerrarModal = () => overlay.remove();
         btnCerrar.addEventListener('click', cerrarModal);
         overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) cerrarModal(); // Cierra si haces clic fuera de la tarjeta blanca
+            if (e.target === overlay) cerrarModal();
         });
     }
 
-    function crearTarjetaPlato(plato, mostrarMacros = true) {
+    function crearTarjetaPlato(plato, mostrarMacros = true, mostrarDias = false) {
         const platoContenedor = document.createElement('div');
         platoContenedor.className = 'plato-contenedor';
 
@@ -145,9 +340,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (plato.imagen && !plato.imagen.includes('imagen_no_encontrada')) {
             const img = document.createElement('img');
             img.className = 'plato-img';
-            img.src = plato.imagen;
+            img.src = `${plato.imagen}?t=${Date.now()}`;
             img.alt = plato.nombre;
-            img.onerror = () => img.style.display = 'none'; 
+            img.onerror = () => img.style.display = 'none';
             platoHeader.appendChild(img);
         }
 
@@ -159,7 +354,23 @@ document.addEventListener('DOMContentLoaded', () => {
         platoTitulo.textContent = plato.nombre;
         platoInfo.appendChild(platoTitulo);
 
-        // CONTENEDOR DE BOTONES (TIKTOK Y SIMILARES)
+        if (mostrarDias) {
+            const badgeDias = document.createElement('div');
+            const diasValidos = Array.isArray(plato.dias)
+                ? plato.dias.map(d => d.toUpperCase()).filter(d => ordenDias.includes(d))
+                : [];
+
+            if (diasValidos.length > 0) {
+                diasValidos.sort((a, b) => ordenDias.indexOf(a) - ordenDias.indexOf(b));
+                badgeDias.className = 'dias-asignados-badge';
+                badgeDias.textContent = `📅 ${diasValidos.map(d => etiquetasDiasCortas[d]).join(', ')}`;
+            } else {
+                badgeDias.className = 'dias-asignados-badge sin-dias';
+                badgeDias.textContent = '📅 Sin día asignado';
+            }
+            platoInfo.appendChild(badgeDias);
+        }
+
         const contenedorBotones = document.createElement('div');
         contenedorBotones.style.display = 'flex';
         contenedorBotones.style.gap = '10px';
@@ -199,7 +410,7 @@ document.addEventListener('DOMContentLoaded', () => {
             panelAlternativas.style.display = 'none';
             panelAlternativas.style.marginTop = '10px';
             panelAlternativas.style.padding = '12px';
-            panelAlternativas.style.backgroundColor = '#faf0e5'; 
+            panelAlternativas.style.backgroundColor = '#faf0e5';
             panelAlternativas.style.border = '1px solid #d4b18f';
             panelAlternativas.style.borderRadius = '6px';
             panelAlternativas.style.fontSize = '0.9em';
@@ -214,14 +425,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const misKcal = Number(plato.kcal_totales);
                 const opciones = datosMenu.filter(p => {
-                    if (p.id === plato.id) return false; 
-                    if (!p.kcal_totales) return false;   
+                    if (p.id === plato.id) return false;
+                    if (!p.kcal_totales) return false;
                     const tipoOpcion = (p.tipo || '').toUpperCase();
-                    if (tipoOpcion !== 'COMIDA' && tipoOpcion !== 'CENA') return false; 
+                    if (tipoOpcion !== 'COMIDA' && tipoOpcion !== 'CENA') return false;
                     return Math.abs(Number(p.kcal_totales) - misKcal) <= 50;
                 });
 
-                panelAlternativas.innerHTML = ''; 
+                panelAlternativas.innerHTML = '';
                 if (opciones.length === 0) {
                     panelAlternativas.innerHTML = '<i>No hay opciones similares en un rango de ±50 kcal.</i>';
                 } else {
@@ -234,25 +445,24 @@ document.addEventListener('DOMContentLoaded', () => {
                     const listaUl = document.createElement('ul');
                     listaUl.style.margin = '0';
                     listaUl.style.paddingLeft = '20px';
-                    
+
                     opciones.forEach(op => {
                         const li = document.createElement('li');
                         li.style.marginBottom = '6px';
-                        
-                        // Creación del enlace interactivo
+
                         const enlaceAlternativa = document.createElement('span');
                         enlaceAlternativa.textContent = op.nombre;
                         enlaceAlternativa.style.color = '#2980b9';
                         enlaceAlternativa.style.textDecoration = 'underline';
                         enlaceAlternativa.style.cursor = 'pointer';
                         enlaceAlternativa.style.fontWeight = 'bold';
-                        
+
                         enlaceAlternativa.addEventListener('click', () => {
                             abrirModalReceta(op);
                         });
-                        
+
                         const textoExtra = document.createTextNode(` (${op.tipo}) -  ${op.kcal_totales} kcal`);
-                        
+
                         li.appendChild(enlaceAlternativa);
                         li.appendChild(textoExtra);
                         listaUl.appendChild(li);
@@ -261,7 +471,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 panelAlternativas.style.display = 'block';
-                btnAlternativas.style.backgroundColor = '#e7b787'; 
+                btnAlternativas.style.backgroundColor = '#e7b787';
             });
 
             contenedorBotones.appendChild(btnAlternativas);
@@ -283,11 +493,11 @@ document.addEventListener('DOMContentLoaded', () => {
             plato.ingredientes.forEach(ing => {
                 const li = document.createElement('li');
                 li.className = 'ingrediente-item';
-                
+
                 const spanNombre = document.createElement('span');
                 spanNombre.className = 'ing-nombre';
                 spanNombre.textContent = ing.ingrediente;
-                
+
                 const spanCantidad = document.createElement('span');
                 spanCantidad.className = 'ing-cantidad';
                 spanCantidad.textContent = ing.cantidad || '';
@@ -304,18 +514,83 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderizarMenu() {
         const diaSeleccionado = filtroDias.value;
-        const criterioOrden = selectorOrden.value;
-        
-        contenedorMenu.innerHTML = ''; 
+        const criterioOrden = selectorOrden ? selectorOrden.value : 'defecto';
+        const textoBusqueda = buscadorMenu ? normalizarTexto(buscadorMenu.value) : '';
 
+        contenedorMenu.innerHTML = '';
+
+        // 1. MODO BÚSQUEDA GLOBAL
+        if (textoBusqueda !== '') {
+            let resultados = datosMenu.filter(p => {
+                const coincideNombre = normalizarTexto(p.nombre).includes(textoBusqueda);
+                const coincideTipo = normalizarTexto(p.tipo).includes(textoBusqueda);
+                const coincideId = String(p.id) === textoBusqueda.replace('#', '');
+                const coincideIngrediente = Array.isArray(p.ingredientes) && p.ingredientes.some(ing =>
+                    normalizarTexto(ing.ingrediente).includes(textoBusqueda)
+                );
+                return coincideNombre || coincideTipo || coincideId || coincideIngrediente;
+            });
+
+            if (criterioOrden === 'kcal_asc') {
+                resultados.sort((a, b) => (a.kcal_totales || 99999) - (b.kcal_totales || 99999));
+            } else if (criterioOrden === 'prot_desc') {
+                resultados.sort((a, b) => (b.proteina_total || 0) - (a.proteina_total || 0));
+            } else {
+                resultados.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+            }
+
+            const contenedorResultados = document.createElement('div');
+            contenedorResultados.className = 'dia-card';
+
+            const tituloResultados = document.createElement('h2');
+            tituloResultados.className = 'dia-titulo';
+            tituloResultados.style.display = 'flex';
+            tituloResultados.style.justifyContent = 'space-between';
+            tituloResultados.style.alignItems = 'center';
+            tituloResultados.style.gap = '10px';
+
+            const spanTexto = document.createElement('span');
+            spanTexto.textContent = `Resultados (${resultados.length})`;
+            tituloResultados.appendChild(spanTexto);
+
+            const btnLimpiar = document.createElement('button');
+            btnLimpiar.type = 'button';
+            btnLimpiar.className = 'btn-limpiar-busqueda';
+            btnLimpiar.textContent = '✕ Limpiar';
+            btnLimpiar.addEventListener('click', () => {
+                buscadorMenu.value = '';
+                renderizarMenu();
+            });
+            tituloResultados.appendChild(btnLimpiar);
+
+            contenedorResultados.appendChild(tituloResultados);
+
+            if (resultados.length === 0) {
+                contenedorResultados.innerHTML += '<p style="padding:1.5rem; color:#6c757d;">No se encontraron recetas que coincidan con tu búsqueda.</p>';
+            } else {
+                resultados.forEach(plato => {
+                    const seccionItem = document.createElement('div');
+                    seccionItem.className = 'comida-seccion';
+                    seccionItem.appendChild(crearTarjetaPlato(plato, true, true));
+                    contenedorResultados.appendChild(seccionItem);
+                });
+            }
+
+            contenedorMenu.appendChild(contenedorResultados);
+            return;
+        }
+
+        // 2. MODO ORDENADO POR CALORÍAS O PROTEÍNAS
         if (criterioOrden !== 'defecto') {
             let recetasFiltradas = datosMenu.filter(p => {
                 const tipo = p.tipo ? p.tipo.toUpperCase() : "";
                 return tipo === "COMIDA" || tipo === "CENA";
             });
-            
+
             if (diaSeleccionado !== 'TODOS') {
-                recetasFiltradas = recetasFiltradas.filter(p => p.dias && p.dias.includes(diaSeleccionado));
+                recetasFiltradas = recetasFiltradas.filter(p =>
+                    Array.isArray(p.dias) && p.dias.map(d => d.toUpperCase()).includes(diaSeleccionado)
+                );
             }
 
             if (criterioOrden === 'kcal_asc') {
@@ -325,8 +600,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const contenedorPlano = document.createElement('div');
-            contenedorPlano.className = 'dia-card'; 
-            
+            contenedorPlano.className = 'dia-card';
+
             const tituloLista = document.createElement('h2');
             tituloLista.className = 'dia-titulo';
             const textoOrden = criterioOrden === 'kcal_asc' ? 'Calorías (Menor a Mayor)' : 'Proteínas (Mayor a Menor)';
@@ -337,35 +612,38 @@ document.addEventListener('DOMContentLoaded', () => {
                 .map(id => recetasFiltradas.find(a => a.id === id));
 
             recetasUnicas.forEach(plato => {
-                contenedorPlano.appendChild(crearTarjetaPlato(plato, true)); 
+                const seccionItem = document.createElement('div');
+                seccionItem.className = 'comida-seccion';
+                seccionItem.appendChild(crearTarjetaPlato(plato, true));
+                contenedorPlano.appendChild(seccionItem);
             });
-            
-            if(recetasUnicas.length === 0) {
+
+            if (recetasUnicas.length === 0) {
                 contenedorPlano.innerHTML += '<p style="padding:15px">No hay comidas ni cenas para mostrar.</p>';
             }
 
             contenedorMenu.appendChild(contenedorPlano);
-            return; 
+            return;
         }
 
+        // 3. VISTA SEMANAL COMPLETA POR DÍAS
         const menuAgrupado = {};
         ordenDias.forEach(dia => menuAgrupado[dia] = []);
 
         datosMenu.forEach(plato => {
-            if (plato.dias) {
+            if (Array.isArray(plato.dias)) {
                 plato.dias.forEach(dia => {
-                    if (menuAgrupado[dia]) {
-                        menuAgrupado[dia].push({ ...plato });
+                    const diaUpper = dia.toUpperCase();
+                    if (menuAgrupado[diaUpper]) {
+                        menuAgrupado[diaUpper].push({ ...plato });
                     }
                 });
             }
         });
 
         ordenDias.forEach(dia => {
-            if (diaSeleccionado !== 'TODOS' && dia !== diaSeleccionado) return;
-
             const platosDelDia = menuAgrupado[dia];
-            if (platosDelDia.length === 0) return; 
+            if (platosDelDia.length === 0) return;
 
             let totalKcalDia = 0;
             let totalProtDia = 0;
@@ -376,6 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const diaCard = document.createElement('div');
             diaCard.className = 'dia-card';
+            diaCard.id = `dia-${dia}`;
 
             const tituloDia = document.createElement('h2');
             tituloDia.className = 'dia-titulo';
@@ -392,14 +671,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 contenedorTotales.style.display = 'flex';
                 contenedorTotales.style.gap = '15px';
                 contenedorTotales.style.fontSize = '0.75em';
-                
+
                 if (totalKcalDia > 0) {
                     const spanKcal = document.createElement('span');
-                    spanKcal.textContent = `${Math.round(totalKcalDia)} kcal`; 
+                    spanKcal.textContent = `${Math.round(totalKcalDia)} kcal`;
                     spanKcal.style.color = '#fffe';
                     contenedorTotales.appendChild(spanKcal);
                 }
-                
+
                 if (totalProtDia > 0) {
                     const spanProt = document.createElement('span');
                     spanProt.textContent = `${Math.round(totalProtDia)}g Prot`;
@@ -415,7 +694,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const tipoPlato = p.tipo ? p.tipo.toUpperCase() : "";
                     return seccion.tipos.includes(tipoPlato);
                 });
-                
+
                 if (platosDeEstaSeccion.length === 0) return;
 
                 platosDeEstaSeccion.sort((a, b) => {
@@ -446,13 +725,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 cabeceraSeccion.style.borderBottom = '2px solid #ecf0f1';
                 cabeceraSeccion.style.padding = '8px 5px';
                 cabeceraSeccion.style.outline = 'none';
-                cabeceraSeccion.style.listStyle = 'none'; 
+                cabeceraSeccion.style.listStyle = 'none';
 
                 if (seccion.plegable) {
                     cabeceraSeccion.style.cursor = 'pointer';
                     cabeceraSeccion.style.borderRadius = '6px';
                     cabeceraSeccion.style.transition = 'background-color 0.2s ease';
-                    
+
                     cabeceraSeccion.addEventListener('mouseenter', () => {
                         cabeceraSeccion.style.backgroundColor = '#f8f9fa';
                     });
@@ -469,18 +748,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 let iconoFlecha = null;
                 if (seccion.plegable) {
                     iconoFlecha = document.createElement('span');
-                    iconoFlecha.textContent = '▶'; 
+                    iconoFlecha.textContent = '▶';
                     iconoFlecha.style.fontSize = '0.8em';
                     iconoFlecha.style.color = '#e67e22';
                     iconoFlecha.style.transition = 'transform 0.2s ease';
                     tituloContenedor.appendChild(iconoFlecha);
 
                     comidaSeccion.addEventListener('toggle', () => {
-                        if (comidaSeccion.open) {
-                            iconoFlecha.textContent = '▼';
-                        } else {
-                            iconoFlecha.textContent = '▶';
-                        }
+                        iconoFlecha.textContent = comidaSeccion.open ? '▼' : '▶';
                     });
                 }
 
@@ -497,7 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     macrosSeccion.style.display = 'flex';
                     macrosSeccion.style.gap = '15px';
                     macrosSeccion.style.fontSize = '0.9em';
-                    
+
                     if (kcalSeccion > 0) {
                         const sKcal = document.createElement('span');
                         sKcal.textContent = `${Math.round(kcalSeccion)} Kcal`;
@@ -525,11 +800,308 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 comidaSeccion.appendChild(platosContenedorInner);
-
                 diaCard.appendChild(comidaSeccion);
             });
 
             contenedorMenu.appendChild(diaCard);
         });
+    }
+
+    // =========================================
+    // PANEL DE CONFIGURACIÓN
+    // =========================================
+    if (buscadorConfig) {
+        buscadorConfig.addEventListener('input', renderizarPanelConfiguracion);
+    }
+
+    if (btnNuevaReceta) {
+        btnNuevaReceta.addEventListener('click', () => {
+            const maxId = datosMenu.reduce((max, p) => Math.max(max, Number(p.id) || 0), 0);
+            const nueva = {
+                id: maxId + 1,
+                nombre: "Nueva receta",
+                tipo: "COMIDA",
+                imagen: null,
+                enlace_tiktok: null,
+                kcal_totales: null,
+                proteina_total: null,
+                ingredientes: [
+                    { ingrediente: "Ingrediente 1", cantidad: "100 gr" }
+                ],
+                dias: ["LUNES"]
+            };
+            datosMenu.unshift(nueva);
+            guardarDirectoEnJson();
+            if (buscadorConfig) buscadorConfig.value = '';
+            renderizarPanelConfiguracion();
+        });
+    }
+
+    if (btnDescargarJson) {
+        btnDescargarJson.addEventListener('click', () => {
+            const ordenado = [...datosMenu].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+            const blob = new Blob([JSON.stringify(ordenado, null, 4)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'menu.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+    }
+
+    function renderizarPanelConfiguracion() {
+        if (!listaRecetasConfig) return;
+        listaRecetasConfig.innerHTML = '';
+        const filtroTexto = buscadorConfig ? normalizarTexto(buscadorConfig.value) : '';
+
+        datosMenu.forEach((plato, indexReal) => {
+            if (filtroTexto) {
+                const coincideNombre = normalizarTexto(plato.nombre).includes(filtroTexto);
+                const coincideIng = (plato.ingredientes || []).some(i =>
+                    normalizarTexto(i.ingrediente).includes(filtroTexto)
+                );
+                if (!coincideNombre && !coincideIng) return;
+            }
+
+            const card = document.createElement('div');
+            card.className = 'config-card';
+
+            const tipoActual = (plato.tipo || 'COMIDA').toUpperCase();
+            const diasPlato = Array.isArray(plato.dias) ? plato.dias.map(d => d.toUpperCase()) : [];
+            const tieneImg = plato.imagen && !plato.imagen.includes('imagen_no_encontrada');
+            const inputFileId = `file-img-${plato.id}-${indexReal}`;
+
+            card.innerHTML = `
+                <div class="config-card-header">
+                    <span class="config-id-badge">ID #${plato.id}</span>
+                    <button type="button" class="btn-eliminar-receta">Eliminar receta</button>
+                </div>
+
+                <div class="config-grid-principal">
+                    <div class="config-campo">
+                        <label>Nombre de la receta</label>
+                        <input type="text" class="config-input inp-nombre" value="${escaparHtml(plato.nombre || '')}">
+                    </div>
+                    <div class="config-campo">
+                        <label>Tipo de comida</label>
+                        <select class="config-select sel-tipo">
+                            <option value="DESAYUNO" ${tipoActual === 'DESAYUNO' ? 'selected' : ''}>Desayuno</option>
+                            <option value="ALMUERZO" ${tipoActual === 'ALMUERZO' ? 'selected' : ''}>Almuerzo</option>
+                            <option value="COMIDA" ${tipoActual === 'COMIDA' ? 'selected' : ''}>Comida</option>
+                            <option value="MERIENDA" ${tipoActual === 'MERIENDA' ? 'selected' : ''}>Merienda</option>
+                            <option value="CENA" ${tipoActual === 'CENA' ? 'selected' : ''}>Cena</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="config-macros-grid">
+                    <div class="config-campo">
+                        <label>Calorías totales (kcal)</label>
+                        <input type="number" step="0.1" class="config-input inp-kcal" placeholder="0" value="${plato.kcal_totales ?? ''}">
+                    </div>
+                    <div class="config-campo">
+                        <label>Proteína total (g)</label>
+                        <input type="number" step="0.1" class="config-input inp-prot" placeholder="0" value="${plato.proteina_total ?? ''}">
+                    </div>
+                </div>
+
+                <div class="config-dias-grupo">
+                    <label>Días en el menú</label>
+                    <div class="dias-pills">
+                        ${ordenDias.map(dia => `
+                            <button type="button" class="dia-pill-btn ${diasPlato.includes(dia) ? 'activo' : ''}" data-dia="${dia}">
+                                ${etiquetasDiasCortas[dia]}
+                            </button>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <div>
+                    <span class="config-ingredientes-titulo">Ingredientes y cantidades</span>
+                    <div class="lista-ing-editable"></div>
+                    <button type="button" class="btn-add-ing">+ Añadir ingrediente</button>
+                </div>
+
+                <div class="config-extras-grid">
+                    <div class="config-campo">
+                        <label>Imagen del plato</label>
+                        <div class="config-imagen-box">
+                            <img src="${tieneImg ? escaparHtml(plato.imagen) + '?t=' + Date.now() : ''}"
+                                 class="config-img-preview ${tieneImg ? '' : 'oculto'}"
+                                 alt="Vista previa">
+                            <label for="${inputFileId}" class="btn-subir-img">📷 Subir imagen</label>
+                            <input type="file" id="${inputFileId}" accept="image/*" class="inp-file-img oculto">
+                        </div>
+                        <input type="text" class="config-input inp-imagen" placeholder="imagenes/001_plato.png" value="${escaparHtml(plato.imagen || '')}">
+                    </div>
+                    <div class="config-campo">
+                        <label>Enlace TikTok</label>
+                        <input type="url" class="config-input inp-tiktok" placeholder="https://..." value="${escaparHtml(plato.enlace_tiktok || '')}">
+                    </div>
+                </div>
+            `;
+
+            card.querySelector('.inp-nombre').addEventListener('input', (e) => {
+                datosMenu[indexReal].nombre = e.target.value;
+                guardarDirectoEnJson();
+            });
+
+            card.querySelector('.sel-tipo').addEventListener('change', (e) => {
+                datosMenu[indexReal].tipo = e.target.value;
+                guardarDirectoEnJson();
+            });
+
+            card.querySelector('.inp-kcal').addEventListener('input', (e) => {
+                datosMenu[indexReal].kcal_totales = e.target.value === '' ? null : Number(e.target.value);
+                guardarDirectoEnJson();
+            });
+
+            card.querySelector('.inp-prot').addEventListener('input', (e) => {
+                datosMenu[indexReal].proteina_total = e.target.value === '' ? null : Number(e.target.value);
+                guardarDirectoEnJson();
+            });
+
+            const inpFile = card.querySelector('.inp-file-img');
+            const inpRutaImg = card.querySelector('.inp-imagen');
+            const imgPreview = card.querySelector('.config-img-preview');
+
+            inpFile.addEventListener('change', (e) => {
+                const archivo = e.target.files[0];
+                if (!archivo) return;
+
+                if (estadoGuardado) {
+                    estadoGuardado.textContent = '⏳ Subiendo imagen...';
+                    estadoGuardado.classList.remove('aviso');
+                }
+
+                const reader = new FileReader();
+                reader.onload = async () => {
+                    try {
+                        const res = await fetch('/subir-imagen', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                id: datosMenu[indexReal].id,
+                                nombre: datosMenu[indexReal].nombre,
+                                filename: archivo.name,
+                                imagen_base64: reader.result
+                            })
+                        });
+
+                        const resultado = await res.json();
+                        if (!res.ok || !resultado.ok) {
+                            throw new Error(resultado.error || 'Error al subir imagen');
+                        }
+
+                        datosMenu[indexReal].imagen = resultado.ruta;
+                        inpRutaImg.value = resultado.ruta;
+                        imgPreview.src = `${resultado.ruta}?t=${Date.now()}`;
+                        imgPreview.classList.remove('oculto');
+                        guardarDirectoEnJson();
+                    } catch (err) {
+                        console.error(err);
+                        if (estadoGuardado) {
+                            estadoGuardado.textContent = '⚠️ Error al subir la imagen. Comprueba que server.py esté activo.';
+                            estadoGuardado.classList.add('aviso');
+                        }
+                    }
+                };
+                reader.readAsDataURL(archivo);
+            });
+
+            inpRutaImg.addEventListener('input', (e) => {
+                const val = e.target.value.trim();
+                datosMenu[indexReal].imagen = val === '' ? null : val;
+                if (val) {
+                    imgPreview.src = `${val}?t=${Date.now()}`;
+                    imgPreview.classList.remove('oculto');
+                } else {
+                    imgPreview.classList.add('oculto');
+                }
+                guardarDirectoEnJson();
+            });
+
+            card.querySelector('.inp-tiktok').addEventListener('input', (e) => {
+                datosMenu[indexReal].enlace_tiktok = e.target.value.trim() === '' ? null : e.target.value.trim();
+                guardarDirectoEnJson();
+            });
+
+            card.querySelectorAll('.dia-pill-btn').forEach(btnDia => {
+                btnDia.addEventListener('click', () => {
+                    const dia = btnDia.dataset.dia;
+                    if (!Array.isArray(datosMenu[indexReal].dias)) {
+                        datosMenu[indexReal].dias = [];
+                    }
+                    datosMenu[indexReal].dias = datosMenu[indexReal].dias.map(d => d.toUpperCase());
+                    const pos = datosMenu[indexReal].dias.indexOf(dia);
+                    if (pos === -1) {
+                        datosMenu[indexReal].dias.push(dia);
+                        btnDia.classList.add('activo');
+                    } else {
+                        datosMenu[indexReal].dias.splice(pos, 1);
+                        btnDia.classList.remove('activo');
+                    }
+                    guardarDirectoEnJson();
+                });
+            });
+
+            const contenedorIng = card.querySelector('.lista-ing-editable');
+            if (!Array.isArray(datosMenu[indexReal].ingredientes)) {
+                datosMenu[indexReal].ingredientes = [];
+            }
+
+            datosMenu[indexReal].ingredientes.forEach((ing, ingIdx) => {
+                const filaIng = document.createElement('div');
+                filaIng.className = 'config-ing-fila';
+                filaIng.innerHTML = `
+                    <input type="text" class="config-input inp-ing-nombre" placeholder="Ingrediente" value="${escaparHtml(ing.ingrediente || '')}">
+                    <input type="text" class="config-input inp-ing-cant" placeholder="Cantidad" value="${escaparHtml(ing.cantidad || '')}">
+                    <button type="button" class="btn-quitar-ing" title="Eliminar ingrediente">✕</button>
+                `;
+
+                filaIng.querySelector('.inp-ing-nombre').addEventListener('input', (e) => {
+                    datosMenu[indexReal].ingredientes[ingIdx].ingrediente = e.target.value;
+                    guardarDirectoEnJson();
+                });
+
+                filaIng.querySelector('.inp-ing-cant').addEventListener('input', (e) => {
+                    datosMenu[indexReal].ingredientes[ingIdx].cantidad = e.target.value;
+                    guardarDirectoEnJson();
+                });
+
+                filaIng.querySelector('.btn-quitar-ing').addEventListener('click', () => {
+                    datosMenu[indexReal].ingredientes.splice(ingIdx, 1);
+                    guardarDirectoEnJson();
+                    renderizarPanelConfiguracion();
+                });
+
+                contenedorIng.appendChild(filaIng);
+            });
+
+            card.querySelector('.btn-add-ing').addEventListener('click', () => {
+                datosMenu[indexReal].ingredientes.push({ ingrediente: '', cantidad: '' });
+                guardarDirectoEnJson();
+                renderizarPanelConfiguracion();
+            });
+
+            card.querySelector('.btn-eliminar-receta').addEventListener('click', () => {
+                if (confirm(`¿Eliminar la receta "${plato.nombre}"?`)) {
+                    datosMenu.splice(indexReal, 1);
+                    guardarDirectoEnJson();
+                    renderizarPanelConfiguracion();
+                }
+            });
+
+            listaRecetasConfig.appendChild(card);
+        });
+    }
+
+    function escaparHtml(texto) {
+        return String(texto)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
     }
 });
